@@ -46,8 +46,7 @@ Market bands defined in `scoring/heuristic.py:MARKET_REFS`. Add new cities here.
 ## Deployment
 
 AWS EC2 (Amazon Linux 2023, 2 vCPU, 2 GiB RAM + 2 GiB swap, il-central-1):
-- **IP**: `<server-ip>`
-- **SSH**: `ssh aws-ec2` (key-based via `~/.ssh/config`)
+- **SSH**: `ssh aws-ec2` (key-based alias in `~/.ssh/config` on the deploying machine)
 - **Path**: `/opt/deal-hunter`, dedicated `deal-hunter` user
 - **Python**: 3.14.7 prebuilt at `/opt/py314`; the venv is built from it
 - **Services**: `deal-hunter` (scraper), `deal-hunter-dashboard` (port 8081)
@@ -55,16 +54,6 @@ AWS EC2 (Amazon Linux 2023, 2 vCPU, 2 GiB RAM + 2 GiB swap, il-central-1):
 
 This replaced the previous Azure VM after it stopped working; the migration
 followed `docs/deployment.md`.
-
-### SSH Access
-
-Key-based auth configured in `~/.ssh/config`:
-```
-Host aws-ec2
-    HostName <server-ip>
-    User ec2-user
-    IdentityFile ~/.ssh/<key>
-```
 
 ### Config
 

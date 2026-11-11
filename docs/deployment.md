@@ -16,7 +16,7 @@ We run directly on the host with:
 The Azure VM described below stopped working and was replaced by an AWS EC2
 instance (Amazon Linux 2023, 2 vCPU, 2 GiB RAM + 2 GiB swap, il-central-1):
 
-- **SSH**: `ssh aws-ec2` → `<server-ip>` (user `ec2-user`, key-based)
+- **SSH**: `ssh aws-ec2` (key-based alias in `~/.ssh/config` on the deploying machine)
 - **Path**: `/opt/deal-hunter`, dedicated `deal-hunter` user
 - **Python**: 3.14.7 prebuilt at `/opt/py314`; the venv is built from it
   (`/opt/py314/bin/python3 -m venv .venv`). Amazon Linux ships only Python 3.9,
