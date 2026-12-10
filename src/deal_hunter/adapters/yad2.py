@@ -26,14 +26,18 @@ BASE = "https://www.yad2.co.il"
 SALE_PAGE = f"{BASE}/realestate/forsale"
 ITEM_URL = f"{BASE}/item/{{}}"
 
-# Modern Yad2 API gateway. Serves clean JSON and — unlike www.yad2.co.il — is not
-# Radware-blocked from datacenter IPs, so it needs no build-id scrape and no cookies.
+# Modern Yad2 API gateway. Serves clean JSON with no build-id scrape. It sits
+# behind Radware Bot Manager, see GW_FETCH.
 GW_MAP = "https://gw.yad2.co.il/realestate-feed/forsale/map"
 # Per-token detail. The map feed's markers omit dates + free-text description;
 # this endpoint carries item.dates (created/updated/ends/rebounced), the Hebrew
-# ad body, and structured inProperty amenity flags. Also gw = not Radware-blocked.
+# ad body, and structured inProperty amenity flags.
 GW_ITEM = "https://gw.yad2.co.il/realestate-item/{}"
 GW_HEADERS = {"Origin": BASE, "Referer": f"{BASE}/"}
+# Radware serves a captcha to dated browser fingerprints (chrome120 is refused
+# where the current one passes). "chrome" is curl_cffi's alias for its newest
+# Chrome target, so upgrading curl_cffi keeps the fingerprint current.
+GW_FETCH: dict[str, Any] = {"headers": GW_HEADERS, "impersonate": "chrome", "keep_cookies": True}
 
 
 def _num(v: Any) -> str:
@@ -115,11 +119,14 @@ class Yad2Adapter:
         filter_stats: dict[str, int] = {}
         emitted = 0
         clusters_left = 0
+        failed = 0
         for (la0, lo0, la1, lo1) in _split_bbox(lat_min, lon_min, lat_max, lon_max, tiles):
             box = f"{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}"
             url = f"{GW_MAP}?region={region_id}&bBox={box}&zoom=18&{qs}"
-            data = fetch(url, headers=GW_HEADERS)
+            data = fetch(url, **GW_FETCH)
             if not isinstance(data, dict):
+                failed += 1
+                time.sleep(self.request_delay + random.uniform(0.3, 0.8))
                 continue
             block = data.get("data", {}) or {}
             markers = block.get("markers", []) or []
@@ -142,6 +149,10 @@ class Yad2Adapter:
             "Yad2 %s (gw): tiles=%d unique_markers=%d emitted=%d clusters=%d",
             city.get("name"), tiles * tiles, len(seen), emitted, clusters_left,
         )
+        if failed == tiles * tiles:
+            raise RuntimeError(
+                f"Yad2 {city.get('name')}: all {failed} map tiles failed (bot challenge or network)"
+            )
         if clusters_left:
             # At zoom 18 the residual clusters are typically pins in neighbouring
             # cities (dropped by the _parse city filter), not missed target-city
@@ -157,13 +168,12 @@ class Yad2Adapter:
     def fetch_detail(self, listing: Listing) -> Listing:
         """Enrich from the gw item endpoint. The map markers this adapter feeds on
         omit dates + description, so fill them here (plus structured amenity flags).
-        gw is not Radware-blocked, so — unlike www item pages — this works from a
-        datacenter IP with no cookies. Mutates and returns `listing`."""
+        Mutates and returns `listing`."""
         token = listing.source_id
         if not token:
             return listing
         time.sleep(random.uniform(0.4, 0.9))  # be polite; runs once per surviving listing
-        data = fetch(GW_ITEM.format(token), headers=GW_HEADERS)
+        data = fetch(GW_ITEM.format(token), **GW_FETCH)
         item = data.get("data") if isinstance(data, dict) else None
         if isinstance(item, dict):
             _apply_gw_item(listing, item)
