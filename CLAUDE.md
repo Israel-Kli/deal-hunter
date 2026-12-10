@@ -62,6 +62,7 @@ followed `docs/deployment.md`.
 - `cities` — which cities to scrape (Yad2 id/slug, onmap slug, Hebrew name)
 - `sources` — enable/disable scrapers (yad2, onmap, ad, komo, …)
 - `schedule` — poll interval, request delay, max pages
+- `notifications.source_failure_alert_after` — Telegram message once a source fetches nothing for this many scans in a row (default 3, 0 disables), repeated every 24 scans, plus one on recovery
 - `gsheets` / `freebies` / `ai_mapper` — sheet sync, agora watches, Gemini enrichment
 - `dashboard_host` — bind address (0.0.0.0 for external access)
 

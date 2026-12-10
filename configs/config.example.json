@@ -48,7 +48,8 @@
     "telegram_bot_token": "",
     "telegram_chat_id":   "",
     "score_threshold": 7.0,
-    "price_drop_pct":  3.0
+    "price_drop_pct":  3.0,
+    "source_failure_alert_after": 3
   },
   "scoring": {
     "alert_threshold": 7.0

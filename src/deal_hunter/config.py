@@ -77,6 +77,8 @@ class NotificationsCfg(BaseModel):
     telegram_chat_id: str = ""
     score_threshold: float = 7.0
     price_drop_pct: float = 3.0
+    # Telegram message after this many consecutive scans of a source fetch nothing. 0 disables.
+    source_failure_alert_after: int = 3
 
 
 class ScoringCfg(BaseModel):

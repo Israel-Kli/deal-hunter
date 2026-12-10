@@ -31,6 +31,27 @@ def _fmt(listing: Listing) -> str:
     )
 
 
+def send_text(text: str, *, bot_token: str, chat_id: str) -> bool:
+    """Send one plain-text message. Respects DRY_RUN env var."""
+    if os.environ.get("DRY_RUN") == "1":
+        log.info("[DRY_RUN telegram] %s", text.replace("\n", " | "))
+        return True
+    if not bot_token or not chat_id:
+        log.warning("telegram disabled: missing token or chat_id")
+        return False
+    try:
+        r = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True},
+            timeout=10,
+        )
+        r.raise_for_status()
+        return True
+    except Exception as e:
+        log.warning("telegram send error: %s", e)
+        return False
+
+
 def send(listings: list[Listing], *, bot_token: str, chat_id: str, limit: int = 10) -> int:
     """Send up to `limit` messages. Respects DRY_RUN env var. Returns count sent (or logged)."""
     dry = os.environ.get("DRY_RUN") == "1"

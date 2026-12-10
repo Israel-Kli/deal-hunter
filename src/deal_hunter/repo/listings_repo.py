@@ -454,6 +454,23 @@ class ListingsRepo:
         self.conn.commit()
         log.debug("logged scan: %s %d fetched", result.source, result.fetched)
 
+    def failure_streak(self, source: str) -> int:
+        """Consecutive most recent scans of `source` that fetched nothing.
+
+        A source that has never fetched a listing (enabled, but with no inventory
+        in the watched cities) only counts scans that raised an error.
+        """
+        last_ok = self.conn.execute(
+            "SELECT MAX(id) FROM scan_log WHERE source=? AND fetched > 0", (source,)
+        ).fetchone()[0]
+        if last_ok is None:
+            last_ok = self.conn.execute(
+                "SELECT MAX(id) FROM scan_log WHERE source=? AND errors = '[]'", (source,)
+            ).fetchone()[0]
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM scan_log WHERE source=? AND id > ?", (source, last_ok or 0)
+        ).fetchone()[0]
+
     # ---- dedup ---------------------------------------------------------
 
     def list_uncanonical(self) -> list[dict[str, Any]]:

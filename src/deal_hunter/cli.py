@@ -24,6 +24,7 @@ from deal_hunter.ai_mapper import extract_batch as ai_extract_batch
 from deal_hunter.dedup.canonicalizer import CanonicalGroup, dedup_batch, load_existing_groups
 from deal_hunter.freebies import runner as freebies_runner
 from deal_hunter.models import Listing, ScanResult
+from deal_hunter.health import health_message
 from deal_hunter.notify import telegram
 from deal_hunter.repo.listings_repo import ListingsRepo
 from deal_hunter.normalize.extract_features import extract_features
@@ -220,7 +221,22 @@ def _scan_adapter(
             result.alerted = sent
 
         result.duration_sec = round(time.time() - started, 2)
+        prev_streak = repo.failure_streak(adapter.source)
         repo.log_scan(result)
+        msg = health_message(
+            adapter.source,
+            prev_streak=prev_streak,
+            streak=repo.failure_streak(adapter.source),
+            threshold=cfg.notifications.source_failure_alert_after,
+            last_error=result.errors[-1] if result.errors else "",
+        )
+        if msg:
+            log.warning("source health: %s", msg.replace("\n", " | "))
+            telegram.send_text(
+                msg,
+                bot_token=cfg.notifications.telegram_bot_token,
+                chat_id=cfg.notifications.telegram_chat_id,
+            )
     return result
 
 
