@@ -454,19 +454,17 @@ class ListingsRepo:
         self.conn.commit()
         log.debug("logged scan: %s %d fetched", result.source, result.fetched)
 
-    def failure_streak(self, source: str) -> int:
-        """Consecutive most recent scans of `source` that fetched nothing.
+    def failure_streak(self, source: str, *, count_empty: bool) -> int:
+        """Consecutive most recent failed scans of `source`.
 
-        A source that has never fetched a listing (enabled, but with no inventory
-        in the watched cities) only counts scans that raised an error.
+        A scan that fetched nothing and raised an error always counts. One that
+        fetched nothing without an error counts only with `count_empty`, for
+        sources that always have listings in the watched cities.
         """
+        ok = "fetched > 0" if count_empty else "(fetched > 0 OR errors = '[]')"
         last_ok = self.conn.execute(
-            "SELECT MAX(id) FROM scan_log WHERE source=? AND fetched > 0", (source,)
+            f"SELECT MAX(id) FROM scan_log WHERE source=? AND {ok}", (source,)
         ).fetchone()[0]
-        if last_ok is None:
-            last_ok = self.conn.execute(
-                "SELECT MAX(id) FROM scan_log WHERE source=? AND errors = '[]'", (source,)
-            ).fetchone()[0]
         return self.conn.execute(
             "SELECT COUNT(*) FROM scan_log WHERE source=? AND id > ?", (source, last_ok or 0)
         ).fetchone()[0]

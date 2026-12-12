@@ -79,6 +79,8 @@ _AD_CREATION_DATE_RE = re.compile(
 
 class AdAdapter:
     source = "ad"
+    # These cities always have listings here, so an empty scan means the source broke.
+    alert_on_empty = True
 
     def __init__(
         self,

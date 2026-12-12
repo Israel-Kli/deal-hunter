@@ -221,12 +221,13 @@ def _scan_adapter(
             result.alerted = sent
 
         result.duration_sec = round(time.time() - started, 2)
-        prev_streak = repo.failure_streak(adapter.source)
+        count_empty = getattr(adapter, "alert_on_empty", False)
+        prev_streak = repo.failure_streak(adapter.source, count_empty=count_empty)
         repo.log_scan(result)
         msg = health_message(
             adapter.source,
             prev_streak=prev_streak,
-            streak=repo.failure_streak(adapter.source),
+            streak=repo.failure_streak(adapter.source, count_empty=count_empty),
             threshold=cfg.notifications.source_failure_alert_after,
             last_error=result.errors[-1] if result.errors else "",
         )

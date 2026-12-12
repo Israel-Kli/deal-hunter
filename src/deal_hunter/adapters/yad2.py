@@ -69,6 +69,8 @@ AGENCY_KEYWORDS = [
 
 class Yad2Adapter:
     source = "yad2"
+    # These cities always have listings here, so an empty scan means the source broke.
+    alert_on_empty = True
     enrich_always = True  # map markers omit dates + description; fetch_detail fills them from the gw item endpoint
 
     def __init__(self, cities: list[dict[str, Any]], search: dict[str, Any], *, max_pages: int = 10, request_delay_sec: float = 3.0):

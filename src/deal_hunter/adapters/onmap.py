@@ -90,8 +90,8 @@ class OnMapAdapter:
             url = self._build_feed_url(city_slug, skip)
             data = fetch(url, headers=ONMAP_HEADERS)
             if not isinstance(data, dict):
-                log.warning("OnMap %s page %d: empty/bad response", city_slug, page)
-                break
+                # A healthy city with no listings answers {"data": []}, so this is an outage.
+                raise RuntimeError(f"OnMap {city_slug} page {page}: no valid response from the feed")
             items = data.get("data") or []
             if not items:
                 break
