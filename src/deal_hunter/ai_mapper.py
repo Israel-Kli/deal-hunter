@@ -62,7 +62,7 @@ Fields:
 - street: the street THIS home is on, copied as written, without the word רחוב and without the number. Not a nearby street, a neighbourhood, a city or a landmark.
 - house_number: the building number on that street, as a string.
 - project: name of the housing project or complex the home is in, copied as written: X in "בפרויקט X", "בפרויקט היוקרתי של X", "במתחם X". Give it even when X is also the builder's name. Not a neighbourhood or an estate agency.
-- rooms: rooms in the whole home, as advertised ("5.5 חדרים"). If rooms were merged or split ("6 חדרים שהוסבה ל-4"), give the original number. Omit when the text counts rooms floor by floor or unit by unit, even if it sums up one floor ("קומה עליונה ... סה\"כ 4 חדרים").
+- rooms: rooms in the whole home, as advertised ("5.5 חדרים"). Not a count of bedrooms (חדרי שינה). If rooms were merged or split ("6 חדרים שהוסבה ל-4"), give the original number. Omit when the text counts rooms floor by floor or unit by unit, even if it sums up one floor ("קומה עליונה ... סה\"כ 4 חדרים").
 - sqm_build: built area of the whole home in m2 (בנוי, or an area given with no qualifier). Without balcony, garden or lot. Only what stands today, not what a permit or building rights allow. Omit when only the area of one floor is given.
 - sqm: total area in m2, only when the text calls it a total that includes balcony or garden ("סה\\"כ", "בסך הכול").
 - balcony: true if the home has a balcony (מרפסת, מרפסת שמש, מרפסת גג), false if the text says it has none. מרפסת שירות does not count.
@@ -172,6 +172,11 @@ def _size_in_text(value: int, field: str, text: str) -> bool:
     return re.search(rf"(?<!\d){value}(?!\d)", text.replace(",", "")) is not None
 
 
+def _rooms_in_text(value: float, text: str) -> bool:
+    """"5 חדרים", "5 חד'" or "5ח", but not "4 חדרי שינה", which leaves the living room out."""
+    return re.search(rf"(?<![\d.]){value:g}\s*-?\s*(?:חדרים|חד(?!ר)|ח(?![א-ת]))", text) is not None
+
+
 def _validate(raw: dict[str, Any], listing: Listing) -> dict[str, Any]:
     """Keep only well-typed, in-range values that the ad's text supports."""
     text = listing.description
@@ -190,6 +195,8 @@ def _validate(raw: dict[str, Any], listing: Listing) -> dict[str, Any]:
             continue
         if field in _QUOTED_SIZES and not _size_in_text(value, field, text):
             log.debug("AI %s: %s=%s is not in the text", listing.source_id, field, value)
+            continue
+        if field == "rooms" and not _rooms_in_text(value, text):
             continue
         out[field] = value
 

@@ -137,6 +137,14 @@ def test_house_number_must_follow_the_street():
     assert _validate({"street": "הכלנית", "house_number": "12"}, _listing()) == {"street": "הכלנית"}
 
 
+@pytest.mark.parametrize("text, rooms, kept", [
+    ("דירת 5.5 חדרים ענקית", 5.5, True), ("דירת 5ח במתחם", 5, True), ("7 חד' הכי גדולה", 7, True),
+    ("דופלקס גג, 4 חדרי שינה וסלון", 4, False), ("דירת 5.5 חדרים", 5, False),
+])
+def test_rooms_need_a_total_in_the_text_not_a_bedroom_count(text, rooms, kept):
+    assert ("rooms" in _validate({"rooms": rooms}, _listing(text))) is kept
+
+
 def test_a_dunam_lot_is_accepted_without_its_digits():
     assert _validate({"lot_sqm": 500}, _listing("מגרש בגודל חצי דונם")) == {"lot_sqm": 500}
 
