@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS listings (
     street          TEXT    DEFAULT '',
     house_number    TEXT    DEFAULT '',
     address         TEXT    DEFAULT '',
+    project         TEXT    DEFAULT '',
 
     rooms           REAL,
     sqm             INTEGER,
@@ -30,6 +31,11 @@ CREATE TABLE IF NOT EXISTS listings (
     ac              INTEGER DEFAULT 0,
     mamad           INTEGER DEFAULT 0,
     renovated       INTEGER DEFAULT 0,
+
+    parking_spots   INTEGER,
+    balconies_count INTEGER,
+    balcony_sqm     INTEGER,
+    storage         INTEGER,
 
     description     TEXT    DEFAULT '',
     images_json     TEXT    DEFAULT '[]',
@@ -57,6 +63,7 @@ CREATE TABLE IF NOT EXISTS listings (
     score_reasons   TEXT    DEFAULT '{}',
 
     source_payload  TEXT    DEFAULT '{}',
+    ai_json         TEXT    DEFAULT '{}',
 
     is_favorite     INTEGER NOT NULL DEFAULT 0,
     user_notes      TEXT    NOT NULL DEFAULT '',

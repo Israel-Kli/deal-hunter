@@ -24,6 +24,7 @@ class Listing(BaseModel):
     street: str = ""
     house_number: str = ""
     address: str = ""
+    project: str = ""
 
     rooms: float | None = None
     sqm: int | None = None
@@ -43,6 +44,12 @@ class Listing(BaseModel):
     ac: bool = False
     mamad: bool = False
     renovated: bool = False
+
+    # None = the ad does not say. `parking` / `balcony` can be True with an unknown count.
+    parking_spots: int | None = None
+    balconies_count: int | None = None
+    balcony_sqm: int | None = None
+    storage: bool | None = None
 
     description: str = ""
     images: list[str] = Field(default_factory=list)
@@ -70,6 +77,8 @@ class Listing(BaseModel):
     score_reasons: dict[str, Any] = Field(default_factory=dict)
 
     source_payload: dict[str, Any] = Field(default_factory=dict)
+    # What ai_mapper read in the description: {"key": text hash, "fields": {...}}.
+    ai_extract: dict[str, Any] = Field(default_factory=dict)
 
     is_favorite: bool = False
     user_notes: str = ""

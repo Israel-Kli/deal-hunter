@@ -17,6 +17,7 @@ src/deal_hunter/
 ├── scoring/        # Heuristic investment scorer (1-10 scale)
 ├── valuation/      # Fair price estimator from comps
 ├── web/            # Minimal stdlib HTTP dashboard (dashboard.html + /api/*)
+├── ai_mapper.py    # LLM reading of the description, overrides the form fields
 ├── cli.py          # CLI entry point (deal-hunter run|dashboard|comps)
 ├── config.py       # Pydantic config models + JSON loader
 ├── http_client.py  # Shared HTTP client (curl_cffi)
@@ -29,6 +30,21 @@ src/deal_hunter/
 - **SQLite** — single-file DB in `data/deal-hunter.db`
 - **stdlib HTTP server** — dashboard uses `http.server`, no Flask/FastAPI dependency
 - **APScheduler** — blocking scheduler for periodic scan cycles with jitter
+
+## Description reading (`ai_mapper.py`)
+
+With `ai_mapper.enabled`, every ad's description is read once by a free LLM (Token Harbor, OpenRouter as fallback) and what it states **overrides** the source's form fields: street, house number, project, rooms, areas, floor, units, balcony, parking, storage, amenities. Precedence: manual edit > description > form field > regex (`normalize/extract_features.py`).
+
+- Sizes, streets and project names must appear in the text, else they are dropped. Fields the text omits keep the source's value.
+- The answer is stored in `listings.ai_json` with a hash of the text. Raise `PROMPT_VERSION` after a prompt change to re-read everything.
+- Overrides are logged as `AI yad2 <id>: field old→new`.
+- Only `:free` model ids are accepted, so a config change cannot start a bill.
+
+## Google Sheet
+
+- Sorted by price, cheapest first; disappeared ads at the bottom.
+- Rows are read back by header text, so columns can be added or moved in `SHEET_COLUMNS` without losing edits. Renaming a header loses that column's edits.
+- An edited cell keeps the user's value on every sync. Emptying it restores the source's value.
 
 ## Scoring System
 
@@ -63,7 +79,7 @@ followed `docs/deployment.md`.
 - `sources` — enable/disable scrapers (yad2, onmap, ad, komo, …)
 - `schedule` — poll interval, request delay, max pages
 - `notifications.source_failure_alert_after` — Telegram message once a source fails this many scans in a row (default 3, 0 disables), repeated every 24 scans, plus one on recovery. An error with nothing fetched is a failure for every source, an empty scan without an error only for adapters with `alert_on_empty` (yad2, ad)
-- `gsheets` / `freebies` / `ai_mapper` — sheet sync, agora watches, Gemini enrichment
+- `gsheets` / `freebies` / `ai_mapper` — sheet sync, agora watches, description reading (keys `TOKENHARBOR_API_KEY`, `OPENROUTER_API_KEY` in `.env`)
 - `dashboard_host` — bind address (0.0.0.0 for external access)
 
 ### Update Flow (local → VM, no DB reset)

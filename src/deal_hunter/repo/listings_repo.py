@@ -76,6 +76,17 @@ class ListingsRepo:
             if col not in columns:
                 self.conn.execute(f"ALTER TABLE listings ADD COLUMN {col} TEXT DEFAULT ''")
                 added.append(col)
+        for col, ddl in (
+            ("project", "TEXT DEFAULT ''"),
+            ("parking_spots", "INTEGER"),
+            ("balconies_count", "INTEGER"),
+            ("balcony_sqm", "INTEGER"),
+            ("storage", "INTEGER"),
+            ("ai_json", "TEXT DEFAULT '{}'"),
+        ):
+            if col not in columns:
+                self.conn.execute(f"ALTER TABLE listings ADD COLUMN {col} {ddl}")
+                added.append(col)
         if added:
             log.info("DB migration: added columns %s", added)
 
@@ -154,7 +165,8 @@ class ListingsRepo:
                 rooms_user,
                 sqm_user, sqm_build_user, units_count_user, garden_sqm_user, lot_sqm_user,
                 year_built,
-                created_at, updated_at, ends_at, rebounced_at
+                created_at, updated_at, ends_at, rebounced_at,
+                project, parking_spots, balconies_count, balcony_sqm, storage, ai_json
             ) VALUES (
                 ?,?,?, ?,?,?,?,?,
                 ?,?,?,?,
@@ -171,7 +183,8 @@ class ListingsRepo:
                 ?,
                 ?,?,?,?,
                 ?,
-                ?,?,?,?
+                ?,?,?,?,
+                ?,?,?,?,?,?
             )
             ON CONFLICT(source, source_id) DO UPDATE SET
                 url=excluded.url,
@@ -217,7 +230,13 @@ class ListingsRepo:
                 created_at=excluded.created_at,
                 updated_at=excluded.updated_at,
                 ends_at=excluded.ends_at,
-                rebounced_at=excluded.rebounced_at
+                rebounced_at=excluded.rebounced_at,
+                project=excluded.project,
+                parking_spots=excluded.parking_spots,
+                balconies_count=excluded.balconies_count,
+                balcony_sqm=excluded.balcony_sqm,
+                storage=excluded.storage,
+                ai_json=CASE WHEN excluded.ai_json = '{}' THEN ai_json ELSE excluded.ai_json END
             """,
             (
                 listing.source, listing.source_id, listing.url,
@@ -249,6 +268,10 @@ class ListingsRepo:
                 listing.year_built,
                 listing.created_at, listing.updated_at,
                 listing.ends_at, listing.rebounced_at,
+                listing.project, listing.parking_spots,
+                listing.balconies_count, listing.balcony_sqm,
+                None if listing.storage is None else int(listing.storage),
+                json.dumps(listing.ai_extract, ensure_ascii=False),
             ),
         )
         self.conn.execute(
@@ -313,6 +336,13 @@ class ListingsRepo:
         ).fetchone()
         return dict(row) if row else None
 
+    def get_ai_extract(self, source: str, source_id: str) -> dict[str, Any]:
+        """What ai_mapper last read in this listing's description, {} if it never did."""
+        row = self.conn.execute(
+            "SELECT ai_json FROM listings WHERE source=? AND source_id=?", (source, source_id)
+        ).fetchone()
+        return json.loads(row["ai_json"] or "{}") if row else {}
+
     def all_for_dashboard(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(
             "SELECT * FROM listings "
@@ -327,6 +357,7 @@ class ListingsRepo:
             d["score_reasons"] = json.loads(d.get("score_reasons") or "{}")
             for bf in ("parking", "elevator", "balcony", "ac", "mamad", "renovated", "is_agent", "is_favorite"):
                 d[bf] = bool(d.get(bf))
+            d["storage"] = None if d["storage"] is None else bool(d["storage"])
             d["user_notes"] = d.get("user_notes") or ""
             fl = (d.get("first_listed_date") or "").strip()
             pub = (d.get("publish_date") or "").strip()
@@ -335,6 +366,7 @@ class ListingsRepo:
             d.pop("images_json", None)
             d.pop("tags_json", None)
             d.pop("source_payload", None)
+            d.pop("ai_json", None)
             d["rooms_eff"] = effective_rooms(d)
             d["sqm_eff"] = effective_sqm(d)
             d["sqm_build_eff"] = effective_sqm_build(d)

@@ -49,6 +49,7 @@
   th.col-num, td.col-num { width:3rem; max-width:3.25rem; padding:4px 3px; text-align:center; font-size:11px; font-variant-numeric: tabular-nums; white-space:nowrap; }
   th.col-price, td.col-price { width:5.25rem; max-width:5.5rem; padding:4px 4px; font-size:11px; font-variant-numeric: tabular-nums; white-space:nowrap; }
   th.col-ppsqm, td.col-ppsqm { width:4rem; max-width:4.25rem; padding:4px 3px; font-size:11px; font-variant-numeric: tabular-nums; white-space:nowrap; }
+  th.col-num { white-space:normal; line-height:1.2; }
   th { background:#e8ecf1; position:sticky; top:0; z-index:2; }
   tr:hover { background:#f0f4ff; }
   .score { display:inline-block; min-width:26px; padding:1px 4px; border-radius:5px; text-align:center; font-weight:600; font-size:11px; cursor:pointer; }
@@ -163,6 +164,10 @@
         <th class="col-num sort" data-key="sqm_build_eff">מ"ר בנוי</th>
         <th class="col-num sort" data-key="building_age">גיל מבנה</th>
         <th class="col-num sort" data-key="garden_sqm_eff">גינה (מ״ר)</th>
+        <th class="col-num sort" data-key="balconies_count">מרפסות</th>
+        <th class="col-num sort" data-key="balcony_sqm">מרפסת (מ״ר)</th>
+        <th class="col-num sort" data-key="parking_spots">חניות</th>
+        <th class="col-num sort" data-key="storage">מחסן</th>
         <th class="col-price sort" data-key="price">מחיר</th>
         <th class="col-ppsqm sort" data-key="price_per_sqm_eff">₪/מ"ר</th>
         <th class="col-del"></th>
@@ -179,8 +184,8 @@
   </div>
 <script>
 let all = [];
-let sortKey = 'score';
-let sortAsc = false;
+let sortKey = 'price';
+let sortAsc = true;
 const noteSaveTimers = {};
 let editingCell = null;
 
@@ -413,7 +418,13 @@ async function rescanListing(btn) {
       price: d.listing.price,
       price_before: d.listing.price_before,
       description: d.listing.description,
+      address: d.listing.address,
+      project: d.listing.project,
       parking: d.listing.parking,
+      parking_spots: d.listing.parking_spots,
+      balconies_count: d.listing.balconies_count,
+      balcony_sqm: d.listing.balcony_sqm,
+      storage: d.listing.storage,
       elevator: d.listing.elevator,
       balcony: d.listing.balcony,
       renovated: d.listing.renovated,
@@ -781,6 +792,9 @@ function highlightDescPhrases(escaped) {
   );
   return escaped.replace(re, '<mark class="desc-hit">$1</mark>');
 }
+function countOrYes(count, has) {
+  return count != null ? count : has ? 'כן' : '—';
+}
 function stripCityFromAddress(address, city) {
   if (!address) return '';
   let a = String(address).trim();
@@ -830,8 +844,9 @@ function render() {
       '</div>' +
       '<textarea class="user-notes-editor" dir="rtl" rows="2" data-source="' + escapeHtml(l.source) + '" data-source-id="' + escapeHtml(String(l.source_id)) + '" placeholder="הערות שלי…"></textarea>' +
       '<span class="user-notes-note' + (notes ? ' has-notes' : '') + '">' + (notes ? escapeHtml(notes) : '') + '</span>';
-    const addrFull = l.address || '';
-    const addrShort = stripCityFromAddress(addrFull, l.city || '');
+    const project = l.project ? ' (' + l.project + ')' : '';
+    const addrFull = (l.address || '') + project;
+    const addrShort = stripCityFromAddress(l.address || '', l.city || '') + project;
     const srcImg = sourceIconHtml(l.source);
     const rb64 = encodeReasonsB64(l.score_reasons || {});
     const isFav = !!l.is_favorite;
@@ -860,12 +875,16 @@ function render() {
       '<td class="col-num">' + editCellHtml(l, 'sqm_build', 'sqm_build_eff', 'sqm_build') + '</td>' +
       '<td class="col-num">' + (l.year_built != null ? l.year_built + (l.building_age != null ? ' (' + l.building_age + ')' : '') : l.building_age != null ? l.building_age : '—') + '</td>' +
       '<td class="col-num">' + editCellHtml(l, 'garden_sqm', 'garden_sqm_eff', 'garden_sqm') + '</td>' +
+      '<td class="col-num">' + countOrYes(l.balconies_count, l.balcony) + '</td>' +
+      '<td class="col-num">' + (l.balcony_sqm ?? '—') + '</td>' +
+      '<td class="col-num">' + countOrYes(l.parking_spots, l.parking) + '</td>' +
+      '<td class="col-num">' + (l.storage == null ? '—' : l.storage ? 'כן' : 'לא') + '</td>' +
       '<td class="col-price">₪' + (l.price || 0).toLocaleString() + '</td>' +
       '<td class="col-ppsqm">' + ppsqmEff + '</td>' +
       '<td class="col-del"><button type="button" class="rescan-btn" data-source="' + escapeHtml(l.source) + '" data-source-id="' + escapeHtml(String(l.source_id)) + '" title="סריקה מחדש">↻</button><button type="button" class="del-btn" data-source="' + escapeHtml(l.source) + '" data-source-id="' + escapeHtml(String(l.source_id)) + '" title="מחיקה לצמיתות">✕</button></td>' +
       '</tr>';
   }).join('');
-  document.getElementById('rows').innerHTML = html || '<tr><td colspan="17" class="muted">אין תוצאות</td></tr>';
+  document.getElementById('rows').innerHTML = html || '<tr><td colspan="21" class="muted">אין תוצאות</td></tr>';
   document.querySelectorAll('th.sort').forEach(th => {
     th.classList.toggle('sort-asc', th.dataset.key === sortKey && sortAsc);
     th.classList.toggle('sort-desc', th.dataset.key === sortKey && !sortAsc);

@@ -312,7 +312,9 @@ class Yad2Adapter:
             log.debug("Yad2 filtered: reason=city_mismatch token=%s city=%s expected=%s", token, city_name, expected_city)
             return None, "city_mismatch"
         house_num = str(house.get("number", "") or "")
-        address_str = ", ".join(filter(None, [f"{street} {house_num}".strip(), neighborhood, city_name]))
+        # Some sellers leave the street out and only fill in the building number.
+        street_line = f"{street} {house_num}".strip() if street else ""
+        address_str = ", ".join(filter(None, [street_line, neighborhood, city_name]))
 
         sqm_advertised = details.get("squareMeter")
         sqm_build = (item.get("metaData", {}) or {}).get("squareMeterBuild")
@@ -364,7 +366,7 @@ class Yad2Adapter:
             url=ITEM_URL.format(token),
             city=city_name,
             neighborhood=neighborhood,
-            street=f"{street} {house_num}".strip(),
+            street=street_line,
             house_number=house_num,
             address=address_str,
             rooms=rooms,
@@ -599,12 +601,15 @@ def _apply_gw_item(listing: Listing, item: dict[str, Any]) -> None:
         if in_prop.get("includeBalcony"):        listing.balcony = True
         if in_prop.get("includeAirconditioner"): listing.ac = True
         if in_prop.get("isRenovated"):           listing.renovated = True
+        if in_prop.get("includeWarehouse"):      listing.storage = True
 
     ad = item.get("additionalDetails", {}) or {}
     if (ad.get("parkingSpacesCount") or 0) > 0:
         listing.parking = True
+        listing.parking_spots = ad["parkingSpacesCount"]
     if (ad.get("balconiesCount") or 0) > 0:
         listing.balcony = True
+        listing.balconies_count = ad["balconiesCount"]
     if not listing.sqm_build and ad.get("squareMeterBuild"):
         listing.sqm_build = ad.get("squareMeterBuild")
         size = listing.sqm_build or listing.sqm

@@ -63,6 +63,7 @@ AMENITY_LABELS: dict[str, str] = {
     "ממד": "mamad",
     "מזגן": "ac",
     "משופצת": "renovated",
+    "מחסן": "storage",
 }
 
 # Agent/agency hints in the card-contacts block of detail pages.
@@ -471,17 +472,21 @@ def _apply_detail_enrichment(listing: Listing, soup: BeautifulSoup) -> None:
         # Strip the icon class text residue — parent_txt is already .get_text()
         for label, field in AMENITY_LABELS.items():
             if label in parent_txt:
-                # Never overwrite a True with a False (multiple labels may map to same field).
-                if is_check or not getattr(listing, field, False):
-                    setattr(listing, field, bool(is_check))
+                # An unticked box means "not stated", and several labels map to one field.
+                if is_check:
+                    setattr(listing, field, True)
                 break
 
-    # Description
+    # Description. og:description is a preview cut at about 170 characters.
+    body = max(
+        (p.get_text("\n", strip=True) for p in soup.select("p.text-break, p.text-word-break")),
+        key=len,
+        default="",
+    )
     og = soup.find("meta", attrs={"property": "og:description"})
-    if og is not None and isinstance(og, Tag):
-        content = og.get("content")
-        if isinstance(content, str) and content:
-            listing.description = content.strip()[:2000]
+    preview = og.get("content") if isinstance(og, Tag) else ""
+    if text := body or (preview or "").strip():
+        listing.description = text[:2000]
 
     # Fallback rooms/sq from detail page text if not parsed from card
     if listing.rooms is None or listing.sqm is None:

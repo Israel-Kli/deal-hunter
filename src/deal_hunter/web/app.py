@@ -17,6 +17,7 @@ from deal_hunter.adapters.reariel import RearielAdapter
 from deal_hunter.adapters.simplestate import SimplestateAdapter
 from deal_hunter.adapters.spectra import SpectraAdapter
 from deal_hunter.adapters.yad2 import Yad2Adapter
+from deal_hunter.ai_mapper import extract_batch as ai_extract_batch
 from deal_hunter.config import Config
 from deal_hunter.dedup.canonicalizer import load_existing_groups
 from deal_hunter.effective import (
@@ -420,9 +421,16 @@ def _make_handler(cfg: Config):
                     first_listed_date=str(row.get("first_listed_date") or ""),
                     images=json.loads(row.get("images_json") or "[]"),
                     source_payload=json.loads(row.get("source_payload") or "{}"),
+                    project=str(row.get("project") or ""),
+                    parking_spots=row.get("parking_spots"),
+                    balconies_count=row.get("balconies_count"),
+                    balcony_sqm=row.get("balcony_sqm"),
+                    storage=row.get("storage"),
                 )
                 try:
                     adapter.fetch_detail(listing)
+                    with ListingsRepo(db_path) as repo:
+                        ai_extract_batch([listing], cfg.ai_mapper, repo)
                     extract_features(listing)
                 except Exception as e:
                     log.exception("Rescrape failed for %s %s", source, source_id)
@@ -437,6 +445,8 @@ def _make_handler(cfg: Config):
                 ub = dict(updated or {})
                 for bf in ("parking", "elevator", "balcony", "ac", "mamad", "renovated", "is_agent", "is_favorite"):
                     ub[bf] = bool(ub.get(bf))
+                ub["storage"] = None if ub.get("storage") is None else bool(ub["storage"])
+                ub.pop("ai_json", None)
                 ub["rooms_eff"] = effective_rooms(ub)
                 ub["sqm_eff"] = effective_sqm(ub)
                 ub["sqm_build_eff"] = effective_sqm_build(ub)

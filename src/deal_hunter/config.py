@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 log = logging.getLogger(__name__)
 
@@ -89,10 +89,24 @@ class ScoringCfg(BaseModel):
 class AIMapperCfg(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
-    model: str = "gemini-2.0-flash"
-    batch_size: int = 20
-    timeout_sec: float = 20.0
-    api_key_env: str = "GEMINI_API_KEY"
+    base_url: str = "https://tokenharbor.ai/v1"
+    model: str = "deepseek-v4.1-flash:free"
+    api_key_env: str = "TOKENHARBOR_API_KEY"
+    # Answers when the model above fails or its free allowance is spent. Skipped without its key.
+    fallback_base_url: str = "https://openrouter.ai/api/v1"
+    fallback_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    fallback_api_key_env: str = "OPENROUTER_API_KEY"
+    batch_size: int = Field(default=8, ge=1)
+    timeout_sec: float = 120.0
+    # Per source and scan. Ads left over are read on the next scan.
+    max_calls_per_run: int = 30
+
+    @field_validator("model", "fallback_model")
+    @classmethod
+    def _free_only(cls, model: str) -> str:
+        if model and not model.endswith(":free"):
+            raise ValueError(f"must be a free model id ending in ':free', not {model!r}")
+        return model
 
 
 class FreebieWatchCfg(BaseModel):

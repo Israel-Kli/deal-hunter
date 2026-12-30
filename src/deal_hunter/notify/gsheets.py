@@ -46,6 +46,10 @@ SHEET_COLUMNS = [
     "lot_sqm_eff",
     "sqm_build_eff",
     "garden_sqm_eff",
+    "balconies",
+    "balcony_sqm",
+    "parking_spots",
+    "storage",
     "floor",
     "price",
     "price_per_sqm_eff",
@@ -79,6 +83,10 @@ SHEET_HEADERS = [
     "מגרש",
     "מ\"ר בנוי",
     "גינה (מ\"ר)",
+    "מרפסות",
+    "מרפסת (מ\"ר)",
+    "חניות",
+    "מחסן",
     "קומה",
     "מחיר",
     "₪/מ\"ר",
@@ -100,7 +108,7 @@ SHEET_LEGEND = [
     "ציון השקעה היוריסטי 1–10",
     "עיר",
     "שכונה",
-    "כתובת — לחיצה פותחת ב-Google Street View",
+    "כתובת (ושם הפרויקט בסוגריים) — לחיצה פותחת ב-Google Street View",
     "מקור הסקרייפ (yad2 / onmap / ad / …) — לחיצה פותחת את המודעה",
     "מתווך מול ישיר — שורות מתווך מסומנות בוורוד בהיר. ניתן לעריכה.",
     "גיל המודעה בימים מאז התאריך המוקדם ביותר שראינו",
@@ -112,6 +120,10 @@ SHEET_LEGEND = [
     "מגרש אפקטיבי, מ\"ר",
     "מ\"ר בנוי אפקטיבי (כולל קירות / מרפסות / שטחי שירות)",
     "גינה אפקטיבית, מ\"ר",
+    "מספר מרפסות; 'כן' = יש מרפסת אך המספר לא צוין",
+    "שטח המרפסת לפי תיאור המודעה, מ\"ר (הגדולה מביניהן)",
+    "מספר חניות; 'כן' = יש חניה אך המספר לא צוין, 0 = צוין שאין",
+    "מחסן: כן / לא; ריק = לא צוין",
     "מספר קומה",
     "מחיר מבוקש, ₪",
     "נוסחה חיה: מחיר ÷ מ\"ר בנוי — גרדיאנט ירוק→אדום (נמוך זה טוב יותר)",
@@ -145,6 +157,10 @@ SHEET_COL_WIDTHS = [
     65,   # מגרש
     65,   # מ"ר בנוי
     65,   # גינה
+    60,   # מרפסות
+    70,   # מרפסת מ"ר
+    55,   # חניות
+    55,   # מחסן
     55,   # קומה
     100,  # מחיר
     80,   # ₪/מ"ר
@@ -170,6 +186,9 @@ INTEGER_COLUMNS = (
     "sqm_build_eff",
     "lot_sqm_eff",
     "garden_sqm_eff",
+    "balconies",
+    "balcony_sqm",
+    "parking_spots",
     "floor",
     "units_count_eff",
     "age_days",
@@ -206,6 +225,10 @@ DATA_COLUMNS_FOR_DIFF = [
     "sqm_build_eff",
     "lot_sqm_eff",
     "garden_sqm_eff",
+    "balconies",
+    "balcony_sqm",
+    "parking_spots",
+    "storage",
     "floor",
     "price",
     "price_before",
@@ -300,23 +323,26 @@ def _normalize_description(s: str | None) -> str:
     return out.strip()
 
 
-def _merge_address(street: str, house: str) -> str:
-    """Combine street + house_number into a single Address field.
+def _merge_address(street: str, house: str, project: str = "") -> str:
+    """Combine street, house number and project: "הכלנית 1 (יובלים קיימא)".
 
-    If the street already ends with the house number, keep it as-is.
-    Otherwise append ' <house>'. Empty inputs degrade gracefully.
+    The street may already end with the house number. A house number without a
+    street locates nothing, so it is left out.
     """
     street = (street or "").strip()
     house = str(house or "").strip()
-    if not street and not house:
-        return ""
-    if not house:
-        return street
-    if not street:
-        return house
-    if street.endswith(house):
-        return street
-    return f"{street} {house}"
+    project = (project or "").strip()
+    if street and house and not street.endswith(house):
+        street = f"{street} {house}"
+    if street and project:
+        return f"{street} ({project})"
+    return street or project
+
+
+def _count_or_yes(count: int | None, has: bool) -> int | str:
+    if count is not None:
+        return count
+    return "כן" if has else ""
 
 
 def _build_data_dict(listing: dict[str, Any], *, today: datetime | None = None) -> dict[str, Any]:
@@ -332,18 +358,23 @@ def _build_data_dict(listing: dict[str, Any], *, today: datetime | None = None) 
         "sale_type": "Agent" if listing.get("is_agent") else "Direct",
         "city": listing.get("city", ""),
         "neighborhood": listing.get("neighborhood", ""),
-        "address": _merge_address(listing.get("street", ""), listing.get("house_number", "")),
+        "address": _merge_address(
+            listing.get("street", ""), listing.get("house_number", ""), listing.get("project", "")
+        ),
         "age_days": _age_days(first_listed, today=today),
         "rooms_eff": effective_rooms(listing),
         "sqm_build_eff": effective_sqm_build(listing),
         "lot_sqm_eff": effective_lot_sqm(listing),
         "garden_sqm_eff": effective_garden_sqm(listing),
+        "balconies": _count_or_yes(listing.get("balconies_count"), bool(listing.get("balcony"))),
+        "balcony_sqm": listing.get("balcony_sqm"),
+        "parking_spots": _count_or_yes(listing.get("parking_spots"), bool(listing.get("parking"))),
+        "storage": {True: "כן", False: "לא", None: ""}[listing.get("storage")],
         "floor": listing.get("floor"),
         "price": listing.get("price"),
         "price_before": listing.get("price_before"),
         "listing_type": listing.get("listing_type", ""),
         "units_count_eff": effective_units(listing),
-        "first_listed_date": first_listed,         # used internally (sort) — not a sheet column
         "comments": "",
         "description": _normalize_description(listing.get("description", "")),
         "created_at": (listing.get("created_at") or "")[:10],
@@ -511,37 +542,65 @@ SHEETS_ERROR_SENTINELS = frozenset({
 })
 
 
+# Shadow key holding the user's own values, {column: value}. The other keys hold
+# what the source said, so an edited cell keeps differing from its shadow and the
+# edit survives every later sync.
+USER_EDITS_KEY = "_user"
+
+
+def _same_cell(cell: Any, written: Any) -> bool:
+    """Whether the sheet still shows the value we wrote. The sheet returns formatted
+    text: "5.0" for 5, one decimal in float columns, a leading apostrophe dropped."""
+    a, b = _norm(cell).lstrip("'"), _norm(written).lstrip("'")
+    if a == b:
+        return True
+    try:
+        return abs(float(a) - float(b)) <= 0.051
+    except ValueError:
+        return False
+
+
 def _merge_user_edits(
     prior: dict[str, Any],
     shadow: dict[str, Any],
     fresh_data: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """For each EDITABLE column: if the prior sheet cell differs from the shadow
-    (what we last wrote), the user edited it — preserve their value. Otherwise
-    use the fresh value from the DB. Returns (merged, new_shadow).
+    (what the source said last time), the user edited it — preserve their value.
+    Otherwise use the fresh value from the DB. Returns (merged, new_shadow).
+
+    Emptying a cell drops the edit and brings the source's value back.
 
     A Sheets-rendered error sentinel (e.g. ``#ERROR!`` from a broken HYPERLINK
     formula) is never a user edit — always let the fresh value overwrite it.
     """
     merged = dict(fresh_data)
     new_shadow: dict[str, Any] = {}
+    user_edits: dict[str, Any] = {}
     for col in EDITABLE_COLUMNS:
         fresh_v = fresh_data.get(col)
-        if col in shadow:
-            existing = prior.get(col, "")
-            shadow_v = shadow.get(col)
-            if _norm(existing) != _norm(shadow_v) and existing not in SHEETS_ERROR_SENTINELS:
-                merged[col] = _coerce_back(existing, fresh_v)
-        new_shadow[col] = merged.get(col)
+        new_shadow[col] = fresh_v
+        existing = prior.get(col, "")
+        if col not in shadow or not _norm(existing) or existing in SHEETS_ERROR_SENTINELS:
+            continue
+        if not _same_cell(existing, shadow[col]):
+            merged[col] = user_edits[col] = _coerce_back(existing, fresh_v)
+    if user_edits:
+        new_shadow[USER_EDITS_KEY] = user_edits
     return merged, new_shadow
 
 
 def _diff_shadow(shadow: dict[str, Any], merged: dict[str, Any]) -> dict[str, list]:
-    """Return {col: [old_shadow_value, new_merged_value]} for DATA columns that
-    differ between the last-written shadow and the value we are about to write."""
+    """Return {col: [old, new]} for DATA columns that differ between the row as last
+    written (source values with the user's edits on top) and the row about to be written.
+
+    A column missing from a non-empty shadow is new in the schema, not a change."""
     changes: dict[str, list] = {}
+    written = {**shadow, **shadow.get(USER_EDITS_KEY, {})}
     for col in DATA_COLUMNS_FOR_DIFF:
-        old = shadow.get(col)
+        if shadow and col not in shadow:
+            continue
+        old = written.get(col)
         new = merged.get(col)
         if _norm(old) != _norm(new):
             changes[col] = [old, new]
@@ -554,14 +613,12 @@ def _trim_log(entries: list, cap: int) -> list:
     return entries
 
 
-def _date_desc_key(yyyy_mm_dd: str) -> str:
-    """Invert digit chars so ascending sort yields descending dates."""
-    if not yyyy_mm_dd:
-        return "ZZZZ"
-    return "".join(
-        chr(ord("9") - (ord(c) - ord("0"))) if c.isdigit() else c
-        for c in yyyy_mm_dd
-    )
+def _sort_number(v: Any, default: float) -> float:
+    """A user-edited cell may hold any text."""
+    try:
+        return float(_norm(v))
+    except ValueError:
+        return default
 
 
 def _index_to_letter(idx: int) -> str:
@@ -575,25 +632,28 @@ def _index_to_letter(idx: int) -> str:
     return s
 
 
-def _read_existing(ws) -> dict[tuple[str, str], dict[str, str]]:
-    """Read all data rows and key by (source, source_id)."""
-    try:
-        values = ws.get_all_values()
-    except Exception as e:
-        log.warning("gsheets: get_all_values failed: %s", e)
-        return {}
+def _read_existing(ws) -> tuple[dict[tuple[str, str], dict[str, str]], bool]:
+    """Read all data rows, keyed by (source, source_id), and whether the tab's column
+    layout differs from the current one.
+
+    Columns are found by header, so rows written under an older layout keep the user's
+    edits. A failed read raises: syncing without the current rows would erase them."""
+    values = ws.get_all_values()
+    if not any(any(row) for row in values):
+        return {}, False
+    header = values[0]
+    position = {
+        col: header.index(title) for col, title in zip(SHEET_COLUMNS, SHEET_HEADERS) if title in header
+    }
+    if "source" not in position or "source_id" not in position:
+        raise ValueError(f"tab {ws.title!r} has no source / source id header, refusing to overwrite it")
     out: dict[tuple[str, str], dict[str, str]] = {}
     for row in values[LEGEND_ROWS:]:
-        if not row or all(not c for c in row):
-            continue
-        d: dict[str, str] = {}
-        for i, col in enumerate(SHEET_COLUMNS):
-            d[col] = row[i] if i < len(row) else ""
-        key = (d.get("source", ""), d.get("source_id", ""))
-        if key == ("", ""):
-            continue
-        out[key] = d
-    return out
+        d = {col: row[position[col]] if col in position else "" for col in SHEET_COLUMNS}
+        key = (d["source"], d["source_id"])
+        if key != ("", ""):
+            out[key] = d
+    return out, header[: len(SHEET_HEADERS)] != SHEET_HEADERS
 
 
 # ---- core build (pure, testable) -------------------------------------------
@@ -690,16 +750,12 @@ def _build_rows(
             json.dumps(new_shadow, ensure_ascii=False) if new_shadow else ""
         )
 
-        if not disappeared_on:
-            fl = merged.get("first_listed_date") or ""
-            score_val = merged.get("score") or 0
-            try:
-                score_f = float(score_val)
-            except (TypeError, ValueError):
-                score_f = 0.0
-            sort_key = (0, _date_desc_key(fl), -score_f)
-        else:
-            sort_key = (1, _date_desc_key(disappeared_on), 0.0)
+        # Cheapest first, live ads above the ones that disappeared.
+        sort_key = (
+            bool(disappeared_on),
+            _sort_number(merged.get("price"), float("inf")),
+            -_sort_number(merged.get("score"), 0.0),
+        )
 
         records.append((sort_key, merged, disappeared_on, last_changed, change_log_str, sync_shadow_str))
 
@@ -800,14 +856,15 @@ def sync(
     main_ws = _open_or_create_tab(sh, tab_name, len(main_listings))
     if main_ws is None:
         return False
-    main_existing = _read_existing(main_ws)
+    main_existing, main_relayout = _read_existing(main_ws)
 
     archive_ws = None
     archive_existing: dict[tuple[str, str], dict[str, str]] = {}
+    archive_relayout = False
     if use_archive:
         archive_ws = _open_or_create_tab(sh, archive_tab_name, len(archive_listings))
         if archive_ws is not None:
-            archive_existing = _read_existing(archive_ws)
+            archive_existing, archive_relayout = _read_existing(archive_ws)
 
     main_rows, main_disap = _build_rows(
         main_listings,
@@ -816,7 +873,7 @@ def sync(
         audit_max=audit_max_entries,
         source_latest_scans=source_latest_scans,
     )
-    ok_main = _write_block(main_ws, sh, main_rows, main_disap)
+    ok_main = _write_block(main_ws, sh, main_rows, main_disap, relayout=main_relayout)
 
     ok_archive = True
     if archive_ws is not None:
@@ -832,16 +889,19 @@ def sync(
             audit_max=audit_max_entries,
             source_latest_scans=source_latest_scans,
         )
-        ok_archive = _write_block(archive_ws, sh, arch_rows, arch_disap)
+        ok_archive = _write_block(archive_ws, sh, arch_rows, arch_disap, relayout=archive_relayout)
 
     return ok_main and ok_archive
 
 
-def _write_block(ws, sh, rows_out: list[list[Any]], disappeared_rows: list[int]) -> bool:
+def _write_block(
+    ws, sh, rows_out: list[list[Any]], disappeared_rows: list[int], *, relayout: bool = False
+) -> bool:
+    """`relayout`: the columns moved since the last sync, so formats and the hidden
+    shadow column still sit at the old positions and are cleared first."""
     n_cols = len(SHEET_COLUMNS)
     last_col_letter = _index_to_letter(n_cols - 1)
     sheet_meta_id = ws.id
-    data_start = LEGEND_ROWS + 1  # row 2 (1-indexed)
     data_end = LEGEND_ROWS + len(rows_out)  # last data row (1-indexed)
 
     # Resize if needed
@@ -854,26 +914,37 @@ def _write_block(ws, sh, rows_out: list[list[Any]], disappeared_rows: list[int])
     except Exception as e:
         log.debug("gsheets: resize skipped: %s", e)
 
-    # Header row only
+    if relayout:
+        try:
+            sh.batch_update({"requests": [
+                {"repeatCell": {
+                    "range": {"sheetId": sheet_meta_id, "startRowIndex": LEGEND_ROWS,
+                              "startColumnIndex": 0, "endColumnIndex": n_cols},
+                    "cell": {},
+                    "fields": "userEnteredFormat.numberFormat",
+                }},
+                {"updateDimensionProperties": {
+                    "range": {"sheetId": sheet_meta_id, "dimension": "COLUMNS",
+                              "startIndex": 0, "endIndex": n_cols},
+                    "properties": {"hiddenByUser": False},
+                    "fields": "hiddenByUser",
+                }},
+            ]})
+        except Exception as e:
+            log.error("gsheets: failed to clear the old column layout: %s", e)
+            return False
+
+    # One request for header and rows: the header is what the next sync reads the
+    # rows by, so the two must never disagree.
     try:
         ws.update(
-            range_name=f"A1:{last_col_letter}1",
-            values=[SHEET_HEADERS],
+            range_name=f"A1:{last_col_letter}{data_end}",
+            values=[SHEET_HEADERS, *rows_out],
             value_input_option="USER_ENTERED",
         )
     except Exception as e:
-        log.warning("gsheets: failed to write header: %s", e)
-
-    if rows_out:
-        try:
-            ws.update(
-                range_name=f"A{data_start}:{last_col_letter}{data_end}",
-                values=rows_out,
-                value_input_option="USER_ENTERED",
-            )
-        except Exception as e:
-            log.error("gsheets: failed to write data rows: %s", e)
-            return False
+        log.error("gsheets: failed to write rows: %s", e)
+        return False
 
     # Clear any stale rows below our new data range
     try:

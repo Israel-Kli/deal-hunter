@@ -148,7 +148,10 @@ def test_detail_enrichment_fills_floor_and_amenities():
     assert listing.mamad is True
     assert listing.ac is True
     assert listing.renovated is True
-    assert listing.description and "בת ים" in listing.description
+    assert listing.storage is True
+    # The page's full text, not the og:description preview that stops at "...".
+    assert listing.description.startswith("דירה יוקרתית למכירה בבת ים!")
+    assert listing.description.endswith("תמיר אקטיב גרופ תיווך")
 
 
 # ── pure helpers ──────────────────────────────────────────────────────────

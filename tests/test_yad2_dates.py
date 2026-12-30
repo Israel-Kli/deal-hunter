@@ -221,3 +221,19 @@ def test_apply_gw_item_does_not_clear_marker_amenities_on_missing_flags():
     listing.parking = True  # e.g. set from a marker tag
     _apply_gw_item(listing, _gw_detail(inProperty={}, additionalDetails={}))
     assert listing.parking is True  # never flipped back off
+
+
+def test_apply_gw_item_keeps_counts_and_storage():
+    listing, _ = Yad2Adapter(cities=[CITY], search=SEARCH)._parse(_item(), CITY)
+    detail = _gw_detail()
+    detail["inProperty"]["includeWarehouse"] = True
+    detail["additionalDetails"]["parkingSpacesCount"] = 2
+    _apply_gw_item(listing, detail)
+    assert (listing.parking_spots, listing.balconies_count, listing.storage) == (2, 1, True)
+
+
+def test_parse_without_a_street_name_does_not_show_the_house_number_as_street():
+    item = _item()
+    del item["address"]["street"]["text"]
+    listing, _ = Yad2Adapter(cities=[CITY], search=SEARCH)._parse(item, CITY)
+    assert (listing.street, listing.house_number, listing.address) == ("", "7", "אור יהודה")

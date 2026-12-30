@@ -103,3 +103,21 @@ def test_new_columns_migrated(tmp_path):
                 "garden_sqm_user"):
         assert col in cols, f"column {col} missing"
     repo.close()
+
+
+def test_ad_details_round_trip_and_an_empty_ai_reading_keeps_the_stored_one(tmp_path):
+    reading = {"key": "k", "fields": {"storage": True}}
+    with ListingsRepo(tmp_path / "t.db") as repo:
+        repo.upsert(_listing(
+            project="יובלים קיימא", parking_spots=2, balconies_count=1, balcony_sqm=12,
+            storage=False, ai_extract=reading,
+        ))
+        shown = repo.all_for_dashboard()[0]
+        assert (shown["project"], shown["parking_spots"], shown["balconies_count"]) == ("יובלים קיימא", 2, 1)
+        assert (shown["balcony_sqm"], shown["storage"]) == (12, False)
+        assert "ai_json" not in shown
+
+        repo.upsert(_listing())
+        assert repo.all_for_dashboard()[0]["storage"] is None
+        assert repo.get_ai_extract("yad2", "ov1") == reading
+        assert repo.get_ai_extract("yad2", "missing") == {}

@@ -103,7 +103,8 @@ Edit `configs/config.json` (gitignored, not in the repo):
 - `scoring.alert_threshold` — `7.0`
 - `gsheets` — `enabled`, `sheet_id`, `credentials_path`, `tab_name`,
   `archive_tab_name` (needs a service-account key, step 7)
-- `ai_mapper` — `enabled` (Gemini enrichment; expects the key in `GEMINI_API_KEY`)
+- `ai_mapper` — `enabled` (reads descriptions with a free LLM; needs `TOKENHARBOR_API_KEY`,
+  `OPENROUTER_API_KEY` or both in `.env`)
 - `freebies` — agora.co.il keyword watches (`enabled`, `interval_minutes`, `watches`);
   `freebies.facebook` (`enabled`, `scrolls`, `groups`, `topics`) is run by the
   `deal-hunter-facebook.timer` unit, see "Facebook groups" below

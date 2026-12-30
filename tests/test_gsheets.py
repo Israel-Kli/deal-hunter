@@ -168,7 +168,9 @@ def test_address_merges_street_and_house():
     assert gs._merge_address("הדקל", "43") == "הדקל 43"
     assert gs._merge_address("הדקל 43", "43") == "הדקל 43"
     assert gs._merge_address("Main St", "") == "Main St"
-    assert gs._merge_address("", "12") == "12"
+    assert gs._merge_address("", "12") == ""  # a bare number locates nothing
+    assert gs._merge_address("הכלנית 1", "1", "יובלים קיימא") == "הכלנית 1 (יובלים קיימא)"
+    assert gs._merge_address("", "1", "יובלים קיימא") == "יובלים קיימא"
     assert gs._merge_address("", "") == ""
 
 
@@ -476,14 +478,15 @@ def test_reappearance_clears_disappeared_and_logs():
     assert any(e.get("reappeared") for e in log_entries)
 
 
-def test_sort_active_then_disappeared():
-    """Active rows first by first_listed_date desc; disappeared at bottom."""
+def test_sort_cheapest_first_with_disappeared_at_the_bottom():
     fresh = FIXED_NOW.isoformat()
     stale = (FIXED_NOW - timedelta(hours=10)).isoformat()
     listings = [
-        _listing(source_id="old_active", first_listed_date="2026-05-01", last_seen_at=fresh),
-        _listing(source_id="new_active", first_listed_date="2026-06-10", last_seen_at=fresh),
-        _listing(source_id="disappeared", first_listed_date="2026-06-12", last_seen_at=stale),
+        _listing(source_id="dear", price=3_000_000, last_seen_at=fresh),
+        _listing(source_id="gone_dear", price=1_500_000, last_seen_at=stale),
+        _listing(source_id="cheap", price=2_000_000, score=5.0, last_seen_at=fresh),
+        _listing(source_id="cheap_better", price=2_000_000, score=8.0, last_seen_at=fresh),
+        _listing(source_id="gone_cheap", price=1_000_000, last_seen_at=stale),
     ]
     rows, disappeared = gs._build_rows(
         listings, {}, cutoff_minutes=120, audit_max=20,
@@ -491,8 +494,91 @@ def test_sort_active_then_disappeared():
     )
     src_id_col = gs.SHEET_COLUMNS.index("source_id")
     order = [r[src_id_col] for r in rows]
-    assert order == ["new_active", "old_active", "disappeared"]
-    assert disappeared == [2]
+    assert order == ["cheap_better", "cheap", "dear", "gone_cheap", "gone_dear"]
+    assert disappeared == [3, 4]
+
+
+def _sync_cycle(existing, edit=None, **listing):
+    """One sync. Returns the row as shown in the sheet, with `edit` typed over it."""
+    rows, _ = gs._build_rows(
+        [_listing(**listing)], existing, cutoff_minutes=120, audit_max=20,
+        today=FIXED_TODAY, now=FIXED_NOW,
+    )
+    row = {**_row_to_strings(rows[0]), **(edit or {})}
+    return row, {("yad2", "abc123"): row}
+
+
+def test_user_edits_survive_every_later_sync():
+    _, sheet = _sync_cycle({}, edit={"comments": "called", "price": "1,800,000", "parking_spots": "2"})
+    for db_price in (2_000_000, 2_000_000, 1_900_000):
+        row, sheet = _sync_cycle(sheet, price=db_price)
+        assert (row["comments"], row["price"], row["parking_spots"]) == ("called", "1800000", "2")
+    log_entries = json.loads(row["change_log"])
+    assert sum("price" in e.get("changes", {}) for e in log_entries) == 2  # first write, then the edit
+
+
+def test_emptying_an_edited_cell_restores_the_source_value():
+    _, sheet = _sync_cycle({}, edit={"price": "1800000"})
+    _, sheet = _sync_cycle(sheet, edit={"price": ""})
+    row, _ = _sync_cycle(sheet)
+    assert row["price"] == "2000000"
+
+
+def test_sheet_number_formatting_is_not_an_edit():
+    _, sheet = _sync_cycle({}, edit={"rooms_eff": "5.3", "price": "2,000,000"}, rooms=5.25)
+    row, _ = _sync_cycle(sheet, rooms=6.0, price=1_900_000)
+    assert (row["rooms_eff"], row["price"]) == ("6.0", "1900000")
+
+
+@pytest.mark.parametrize("listing, shown", [
+    ({"balconies_count": 2, "balcony_sqm": 12, "parking_spots": 2, "storage": True}, [2, 12, 2, "כן"]),
+    ({"balcony": True, "parking": True}, ["כן", "", "כן", ""]),
+    ({"balcony": False, "parking": False, "parking_spots": 0, "storage": False}, ["", "", 0, "לא"]),
+])
+def test_balcony_parking_storage_cells(listing, shown):
+    rows, _ = gs._build_rows(
+        [_listing(**listing)], {}, cutoff_minutes=120, audit_max=20,
+        today=FIXED_TODAY, now=FIXED_NOW,
+    )
+    cols = ("balconies", "balcony_sqm", "parking_spots", "storage")
+    assert [rows[0][gs.SHEET_COLUMNS.index(c)] for c in cols] == shown
+
+
+class _Tab:
+    title = "tab"
+
+    def __init__(self, values):
+        self.values = values
+
+    def get_all_values(self):
+        return self.values
+
+
+NEW_COLUMNS = ("balconies", "balcony_sqm", "parking_spots", "storage")
+
+
+def test_rows_of_an_older_layout_are_read_by_header():
+    """The columns added in between must not shift comments or ids, or log a change."""
+    row, _ = _sync_cycle({}, edit={"comments": "called"})
+    shadow = json.loads(row["sync_shadow"])
+    row["sync_shadow"] = json.dumps({k: v for k, v in shadow.items() if k not in NEW_COLUMNS})
+    old = [(c, h) for c, h in zip(gs.SHEET_COLUMNS, gs.SHEET_HEADERS) if c not in NEW_COLUMNS]
+    tab = _Tab([[h for _, h in old], [row[c] for c, _ in old]])
+
+    existing, relayout = gs._read_existing(tab)
+    assert relayout
+    after, _ = _sync_cycle(existing, parking_spots=2)
+    assert (after["comments"], after["parking_spots"]) == ("called", "2")
+    assert not any("parking_spots" in e.get("changes", {}) for e in json.loads(after["change_log"])[:-1])
+
+
+def test_read_existing_same_layout_empty_and_foreign_tabs():
+    row, sheet = _sync_cycle({})
+    tab = _Tab([gs.SHEET_HEADERS, [row[c] for c in gs.SHEET_COLUMNS]])
+    assert gs._read_existing(tab) == (sheet, False)
+    assert gs._read_existing(_Tab([[]])) == ({}, False)
+    with pytest.raises(ValueError):
+        gs._read_existing(_Tab([["שם", "טלפון"], ["א", "ב"]]))
 
 
 def test_diff_only_data_columns():

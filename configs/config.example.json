@@ -54,6 +54,11 @@
   "scoring": {
     "alert_threshold": 7.0
   },
+  "ai_mapper": {
+    "enabled": false,
+    "model": "deepseek-v4.1-flash:free",
+    "fallback_model": "nvidia/nemotron-3-ultra-550b-a55b:free"
+  },
   "gsheets": {
     "enabled": false,
     "sheet_id": "",
